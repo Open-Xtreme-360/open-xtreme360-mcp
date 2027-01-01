@@ -61,4 +61,4 @@ Depois, pergunte: "Quais jogos eu tenho no Xbox?"
 | The console refused the password | Copie de novo em **Ajustes > Rede e FTP** |
 | Allow AI assistants | Ligue no mesmo lugar |
 
-Testes: `python3 tests/test_mcp.py`. GPL-3.0 ou mais nova. Sem vínculo com a Microsoft; Xbox é marca dela. [Termos e privacidade](https://open-xtreme-360.github.io/open-xtreme360/legal/)
+Testes: `python3 tests/test_mcp.py`. GPL-3.0 ou mais nova. Projeto independente, sem vínculo com a fabricante do console. As marcas são dos seus donos. [Termos e privacidade](https://open-xtreme-360.github.io/open-xtreme360/legal/)
