@@ -61,4 +61,4 @@ Then ask: "What games do I have on the Xbox?"
 | The console refused the password | Copy it again from **Settings > Network and FTP** |
 | Allow AI assistants | Turn them on in the same place |
 
-Tests: `python3 tests/test_mcp.py`. GPL-3.0 or later. Not affiliated with Microsoft; Xbox is its trademark.
+Tests: `python3 tests/test_mcp.py`. GPL-3.0 or later. Not affiliated with Microsoft; Xbox is its trademark. [Terms and privacy](https://open-xtreme-360.github.io/open-xtreme360/legal/)
