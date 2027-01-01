@@ -1,0 +1,19 @@
+[Unit]
+Description=Xtreme360 MCP: lets AI assistants see the console's games and open them
+Documentation=https://github.com/Open-Xtreme-360/open-xtreme360-mcp
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 /usr/local/lib/xtreme360/xtreme360_mcp.py --http --config /etc/xtreme360/mcp.conf
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

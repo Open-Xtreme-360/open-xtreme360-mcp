@@ -7,7 +7,7 @@ mostra o que está na TV.
 
 ![Ajustes, Rede e FTP, com os assistentes de IA permitidos](docs/allow.pt-BR.png)
 
-Um arquivo só, e você só precisa do Python 3.10 ou mais novo.
+Só precisa de Linux e do Python 3.10 ou mais novo.
 
 ## O que dá para pedir
 
@@ -23,30 +23,50 @@ Um arquivo só, e você só precisa do Python 3.10 ou mais novo.
 
 1. **No console:** em **Ajustes > Rede e FTP**, ligue o **FTP** e depois **Assistentes de IA (MCP)**. O endereço e a senha
    aparecem ali.
-2. **No computador:** baixe o [`xtreme360_mcp.py`](https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360-mcp/main/xtreme360_mcp.py).
-3. **No assistente:** adicione, com o que o console mostra.
-
-   Claude Code:
+2. **No computador**, com Linux, instale como serviço:
 
    ```bash
-   claude mcp add xtreme360 -e XTREME360_ADDRESS=192.168.0.10 -e XTREME360_PASSWORD=12345678 -- python3 /caminho/para/xtreme360_mcp.py
+   git clone https://github.com/Open-Xtreme-360/open-xtreme360-mcp
+   cd open-xtreme360-mcp
+   sudo ./install.sh
    ```
 
-   Claude Desktop e outros, no arquivo de configuração:
+   Escreva o endereço e a senha do console no arquivo, e reinicie:
 
-   ```json
-   {
-     "mcpServers": {
-       "xtreme360": {
-         "command": "python3",
-         "args": ["/caminho/para/xtreme360_mcp.py"],
-         "env": { "XTREME360_ADDRESS": "192.168.0.10", "XTREME360_PASSWORD": "12345678" }
-       }
-     }
-   }
+   ```bash
+   sudo nano /etc/xtreme360/mcp.conf
+   sudo systemctl restart xtreme-mcp
    ```
+
+3. **No assistente:** adicione o endereço dele, no Claude Code, Codex ou OpenCode:
+
+   ```bash
+   claude mcp add --scope user --transport http xtreme360 http://127.0.0.1:8370/mcp
+   codex mcp add xtreme360 --url http://127.0.0.1:8370/mcp
+   opencode mcp add xtreme360 --global --url http://127.0.0.1:8370/mcp
+   ```
+
+   Sem o serviço, o próprio assistente pode abrir o MCP:
+   `claude mcp add xtreme360 -e XTREME360_ADDRESS=192.168.0.10 -e XTREME360_PASSWORD=12345678 -- python3 /caminho/para/xtreme360_mcp.py`
 
 Depois, pergunte: "Quais jogos eu tenho no Xbox?"
+
+## O serviço
+
+| | |
+|---|---|
+| Ver como está | `systemctl status xtreme-mcp` |
+| Ver o que ele diz | `journalctl -fu xtreme-mcp` |
+| Versão mais nova | `git pull`, depois `sudo ./install.sh` |
+| Remover | `sudo ./install.sh --remove` |
+
+Ele é só deste computador, então o firewall não precisa de nada. Para outro da casa, no `mcp.conf`: `listen = 0.0.0.0` e um `token`, que
+você cria com `openssl rand -hex 24`. Depois, libere a porta para a sua rede:
+
+```bash
+sudo ufw allow from 192.168.0.0/24 to any port 8370 proto tcp comment 'Xtreme360 MCP'
+claude mcp add --transport http xtreme360 http://192.168.0.5:8370/mcp --header "Authorization: Bearer o-token"
+```
 
 ## Bom saber
 
