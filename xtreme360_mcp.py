@@ -151,8 +151,13 @@ def open_game(console, arguments):
     return text({"opening": game.get("name", "")})
 
 
+def bare(address):
+    """As the launcher shows it."""
+    return address.removeprefix("https://").removeprefix("http://")
+
+
 def add_covers_address(console, arguments):
-    address, old = str(arguments.get("address") or ""), str(arguments.get("instead_of") or "")
+    address, old = str(arguments.get("address") or ""), bare(str(arguments.get("instead_of") or ""))
     if not address.startswith(("http://", "https://")) or any(character.isspace() for character in address + old):
         raise Problem("The address has to start with https:// or http://, with no spaces.")
     covers = lambda: json.loads(console.site("STATUS") or "{}").get("covers", [])
@@ -162,7 +167,7 @@ def add_covers_address(console, arguments):
     for _ in range(COVERS_SECONDS):
         time.sleep(1)
         now = covers()
-        if any(one["address"].rstrip("/") == address.rstrip("/") and one["state"] != "trying" for one in now):
+        if any(one["address"].rstrip("/") == bare(address).rstrip("/") and one["state"] != "trying" for one in now):
             break
     return text({"covers": now})
 

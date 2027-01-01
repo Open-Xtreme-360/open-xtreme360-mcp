@@ -68,8 +68,8 @@ class Session(socketserver.StreamRequestHandler):
                     console.opened.append(rest[5:])
                 elif rest.startswith("COVERS "):
                     new, _, old = rest[7:].partition(" ")
-                    console.covers = [one for one in console.covers if one != old] + [new]
-                status = {"version": "0.0.3", "covers": [{"address": one, "state": "works"} for one in console.covers]}
+                    console.covers = [one for one in console.covers if one.removeprefix("https://") != old] + [new]
+                status = {"version": "0.0.3", "covers": [{"address": one.removeprefix("https://"), "state": "works"} for one in console.covers]}
                 self.say("200 " + json.dumps(status) if rest == "STATUS" else "200 OK")
             else:
                 self.say("502 No")
@@ -131,7 +131,7 @@ class McpTest(unittest.TestCase):
     def test_covers(self):
         content, failed = self.call("add_covers_address", address="https://example.com/{id}.png", instead_of="https://example.com/old/")
         self.assertFalse(failed)
-        self.assertEqual(json.loads(content["text"])["covers"], [{"address": "https://example.com/{id}.png", "state": "works"}])
+        self.assertEqual(json.loads(content["text"])["covers"], [{"address": "example.com/{id}.png", "state": "works"}])
         for address, old in (("example.com", ""), ("https://example.com/a b", ""), ("https://example.com/a\r\nDELE x", ""), ("https://example.com/", "https://example.com/other/")):
             self.assertTrue(self.call("add_covers_address", address=address, instead_of=old)[1])
         self.assertEqual(self.console.covers, ["https://example.com/{id}.png"])
