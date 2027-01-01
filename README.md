@@ -1,23 +1,38 @@
 # Xtreme360 MCP
 
-Lets an AI assistant, such as Claude, see the games on your Xbox 360 and open them, through
-[Xtreme360](https://github.com/Open-Xtreme-360/open-xtreme360). One file, and nothing to install but Python 3.10 or later.
+[Português](README.pt-BR.md) · [Xtreme360](https://github.com/Open-Xtreme-360/open-xtreme360) · [Website](https://open-xtreme-360.github.io/open-xtreme360/assistants/)
 
-*Deixa um assistente de IA, como o Claude, ver os jogos do seu Xbox 360 e abrir um deles, pelo Xtreme360. Um arquivo só, e você
-só precisa do Python 3.10 ou mais novo.*
+Talk to your Xbox 360 through an AI assistant, such as Claude. It sees your games, opens one, tells the temperatures and
+shows what's on the TV.
 
-| You say / Você diz | It uses / Ele usa |
+![Settings, Network and FTP, with AI assistants allowed](docs/allow.png)
+
+One file, and nothing to install but Python 3.10 or later.
+
+## What you can ask
+
+| You say | It uses |
 |---|---|
-| "What did I play the most?" / "O que eu mais joguei?" | `list_games` |
-| "Is the console hot?" / "O console está quente?" | `console_status` |
-| "What's on the screen?" / "O que está na tela?" | `screenshot` |
-| "Open uCity" / "Abre o uCity" | `open_game` |
-| "Use this address for covers" / "Use este endereço para as capas" | `add_covers_address` |
+| "What did I play the most?" | `list_games` |
+| "Is the console hot?" | `console_status` |
+| "What's on the screen?" | `screenshot` |
+| "Open uCity" | `open_game` |
+| "Use this address for covers" | `add_covers_address` |
 
-1. **On the console / No console:** Settings, Network and FTP: turn on FTP, then **AI assistants (MCP)**. / Ajustes, Rede e FTP:
-   ligue o FTP e depois **Assistentes de IA (MCP)**.
-2. **On the computer / No computador:** save `xtreme360_mcp.py`, and add it to your assistant with the address and password the
-   console shows. / Salve `xtreme360_mcp.py` e adicione ao assistente, com o endereço e a senha que o console mostra.
+## Setting it up
+
+1. **On the console:** in **Settings > Network and FTP**, turn on **FTP**, then **AI assistants (MCP)**. The address and the
+   password show there.
+2. **On the computer:** download [`xtreme360_mcp.py`](https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360-mcp/main/xtreme360_mcp.py).
+3. **In the assistant:** add it, with what the console shows.
+
+   Claude Code:
+
+   ```bash
+   claude mcp add xtreme360 -e XTREME360_ADDRESS=192.168.0.10 -e XTREME360_PASSWORD=12345678 -- python3 /path/to/xtreme360_mcp.py
+   ```
+
+   Claude Desktop and others, in their configuration file:
 
    ```json
    {
@@ -31,12 +46,19 @@ só precisa do Python 3.10 ou mais novo.*
    }
    ```
 
-It works while the launcher is open, not during a game. The assistant gets the list of games and the picture you ask for;
-the picture shows whatever is on the screen. At home, the password isn't encrypted: don't open FTP to the internet.
+Then ask: "What games do I have on the Xbox?"
 
-*Funciona com o launcher aberto, não durante um jogo. O assistente recebe a lista de jogos e a foto que você pedir, com tudo o que
-estiver na tela. A senha não é cifrada: não abra o FTP para a internet.*
+## Good to know
 
-`python3 tests/test_mcp.py` runs the tests. GPL-3.0 or later.
+- It works while the launcher is open, not during a game.
+- The assistant gets your list of games, and the picture you ask for, with whatever is on the screen.
+- It can't delete or copy anything. What it changes is the game that's open and the covers' addresses.
+- The password isn't encrypted: use it at home, and don't open FTP to the internet.
 
-Not affiliated with Microsoft; Xbox is its trademark. / Sem vínculo com a Microsoft; Xbox é marca dela.
+| It says | What to do |
+|---|---|
+| The console didn't answer | Close the game, or turn on FTP. The console's address may have changed |
+| The console refused the password | Copy it again from **Settings > Network and FTP** |
+| Allow AI assistants | Turn them on in the same place |
+
+Tests: `python3 tests/test_mcp.py`. GPL-3.0 or later. Not affiliated with Microsoft; Xbox is its trademark.
