@@ -12,6 +12,7 @@ só precisa do Python 3.10 ou mais novo.*
 | "Is the console hot?" / "O console está quente?" | `console_status` |
 | "What's on the screen?" / "O que está na tela?" | `screenshot` |
 | "Open uCity" / "Abre o uCity" | `open_game` |
+| "Use this address for covers" / "Use este endereço para as capas" | `add_covers_address` |
 
 1. **On the console / No console:** Settings, Network and FTP: turn on FTP, then **AI assistants (MCP)**. / Ajustes, Rede e FTP:
    ligue o FTP e depois **Assistentes de IA (MCP)**.

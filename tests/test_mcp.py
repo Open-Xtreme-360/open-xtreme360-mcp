@@ -27,7 +27,7 @@ class Console(socketserver.ThreadingTCPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Session)
-        self.allowed, self.opened = True, []
+        self.allowed, self.opened, self.covers = True, [], ["https://example.com/old/"]
         self.files = {"/Hdd1/Xtreme360/library.json": json.dumps({"games": GAMES}).encode(), "/Hdd1/Xtreme360/shot.tga": b"old"}
 
 
@@ -66,7 +66,11 @@ class Session(socketserver.StreamRequestHandler):
                     console.files["/Hdd1/Xtreme360/shot.tga"] = PHOTO
                 elif rest.startswith("OPEN "):
                     console.opened.append(rest[5:])
-                self.say('200 {"version":"0.0.3"}' if rest == "STATUS" else "200 OK")
+                elif rest.startswith("COVERS "):
+                    new, _, old = rest[7:].partition(" ")
+                    console.covers = [one for one in console.covers if one != old] + [new]
+                status = {"version": "0.0.3", "covers": [{"address": one, "state": "works"} for one in console.covers]}
+                self.say("200 " + json.dumps(status) if rest == "STATUS" else "200 OK")
             else:
                 self.say("502 No")
 
@@ -98,7 +102,7 @@ class McpTest(unittest.TestCase):
         replies = self.ask(start, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                            "nonsense", {"jsonrpc": "2.0", "id": 3, "method": "other"}, [])
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2024-11-05")
-        self.assertEqual(len(replies[1]["result"]["tools"]), 4)
+        self.assertEqual(len(replies[1]["result"]["tools"]), 5)
         self.assertEqual([one["error"]["code"] for one in replies[2:]], [-32700, -32601, -32600])
 
     def test_games(self):
@@ -117,12 +121,20 @@ class McpTest(unittest.TestCase):
         self.assertEqual(self.console.opened, [GAMES[0]["path"]])
 
     def test_status_and_photo(self):
-        self.assertEqual(json.loads(self.call("console_status")[0]["text"]), {"version": "0.0.3"})
+        self.assertEqual(json.loads(self.call("console_status")[0]["text"])["version"], "0.0.3")
         picture = base64.b64decode(self.call("screenshot")[0]["data"])
         at = picture.index(b"IDAT")
         size = struct.unpack(">I", picture[at - 4:at])[0]
         self.assertEqual(zlib.decompress(picture[at + 4:at + 4 + size]), bytes([0, 3, 2, 1, 6, 5, 4]))
         self.assertNotIn("/Hdd1/Xtreme360/shot.tga", self.console.files)
+
+    def test_covers(self):
+        content, failed = self.call("add_covers_address", address="https://example.com/{id}.png", instead_of="https://example.com/old/")
+        self.assertFalse(failed)
+        self.assertEqual(json.loads(content["text"])["covers"], [{"address": "https://example.com/{id}.png", "state": "works"}])
+        for address, old in (("example.com", ""), ("https://example.com/a b", ""), ("https://example.com/a\r\nDELE x", ""), ("https://example.com/", "https://example.com/other/")):
+            self.assertTrue(self.call("add_covers_address", address=address, instead_of=old)[1])
+        self.assertEqual(self.console.covers, ["https://example.com/{id}.png"])
 
     def test_problems(self):
         self.console.allowed = False

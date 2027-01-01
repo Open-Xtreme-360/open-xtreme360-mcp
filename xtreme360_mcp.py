@@ -19,7 +19,7 @@ PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 TIMEOUT = 15
 FOLDERS = ("/Hdd1/Xtreme360", "/OnBoardMU/Xtreme360")
 LIBRARY_BYTES_MAX = PHOTO_BYTES_MAX = 8 * 1024 * 1024
-PHOTO_SECONDS = 15
+PHOTO_SECONDS = COVERS_SECONDS = 15
 GAMES_MAX = 200
 
 TOOLS = [
@@ -31,7 +31,7 @@ TOOLS = [
     },
     {
         "name": "console_status",
-        "description": "Tells the Xbox 360's temperatures in Celsius, memory in use, clock, controllers and launcher version.",
+        "description": "Tells the Xbox 360's temperatures in Celsius, memory in use, clock, controllers, launcher version and covers' addresses.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     },
@@ -45,6 +45,14 @@ TOOLS = [
         "name": "open_game",
         "description": "Opens a game on the TV. Only when the user asks for it: the launcher closes, and nothing else here works until they leave the game.",
         "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Its path, from list_games."}}, "required": ["path"]},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+    },
+    {
+        "name": "add_covers_address",
+        "description": "Adds an address the launcher looks for the games' covers in, and tells how each one does. console_status lists those there are. Only an address the user gave or agreed to.",
+        "inputSchema": {"type": "object", "properties": {
+            "address": {"type": "string", "description": "A folder on the web, or where each image is, such as https://example.com/{id}.png, with {system} and {name} for other consoles' games."},
+            "instead_of": {"type": "string", "description": "One from console_status that it takes the place of. Omit to keep them all."}}, "required": ["address"]},
         "annotations": {"readOnlyHint": False, "destructiveHint": False},
     },
 ]
@@ -143,6 +151,22 @@ def open_game(console, arguments):
     return text({"opening": game.get("name", "")})
 
 
+def add_covers_address(console, arguments):
+    address, old = str(arguments.get("address") or ""), str(arguments.get("instead_of") or "")
+    if not address.startswith(("http://", "https://")) or any(character.isspace() for character in address + old):
+        raise Problem("The address has to start with https:// or http://, with no spaces.")
+    covers = lambda: json.loads(console.site("STATUS") or "{}").get("covers", [])
+    if old and old not in [one["address"] for one in covers()]:
+        raise Problem("There's no such address to take the place of. Take it from console_status.")
+    console.site(f"COVERS {address} {old}".rstrip())
+    for _ in range(COVERS_SECONDS):
+        time.sleep(1)
+        now = covers()
+        if any(one["address"].rstrip("/") == address.rstrip("/") and one["state"] != "trying" for one in now):
+            break
+    return text({"covers": now})
+
+
 def screenshot(console, _):
     folder, _ = console.library()
     file = folder + "/shot.tga"
@@ -180,7 +204,7 @@ def text(value):
     return [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]
 
 
-RUN = {"list_games": list_games, "console_status": console_status, "screenshot": screenshot, "open_game": open_game}
+RUN = {"list_games": list_games, "console_status": console_status, "screenshot": screenshot, "open_game": open_game, "add_covers_address": add_covers_address}
 
 
 def call(params):
