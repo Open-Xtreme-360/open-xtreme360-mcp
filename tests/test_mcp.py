@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Talks to the server as an assistant does, with a small FTP server in the console's place."""
+import base64
+import json
+import os
+import socketserver
+import struct
+import subprocess
+import sys
+import threading
+import unittest
+import zlib
+from pathlib import Path
+
+SERVER = Path(__file__).resolve().parent.parent / "xtreme360_mcp.py"
+GAMES = [
+    {"name": "Açaí Run", "path": "hdd:/Games/Açaí Run/default.xex", "play_minutes": 62},
+    {"name": "uCity", "path": "hdd:/Roms/GBC/uCity.gbc", "system": "Game Boy Color"},
+    {"name": "Gone", "path": "usb0:/Games/Gone/default.xex", "away": True},
+]
+PHOTO = struct.pack("<12xHHBB", 2, 1, 24, 0x20) + bytes([1, 2, 3, 4, 5, 6])
+
+
+class Console(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Session)
+        self.allowed, self.opened = True, []
+        self.files = {"/Hdd1/Xtreme360/library.json": json.dumps({"games": GAMES}).encode(), "/Hdd1/Xtreme360/shot.tga": b"old"}
+
+
+class Session(socketserver.StreamRequestHandler):
+    def say(self, line):
+        self.wfile.write(line.encode() + b"\r\n")
+
+    def handle(self):
+        console, user, data = self.server, "", None
+        self.say("220 Xtreme360")
+        for line in self.rfile:
+            command, _, rest = line.decode().strip().partition(" ")
+            if command == "USER":
+                user = rest
+                self.say("331 Password")
+            elif command == "PASS":
+                self.say("230 In" if (user, rest) == ("xtreme", "secret") else "530 No")
+            elif command == "TYPE":
+                self.say("200 OK")
+            elif command in ("PASV", "EPSV"):
+                data = socketserver.TCPServer(("127.0.0.1", 0), None)
+                port = data.server_address[1]
+                self.say(f"227 (127,0,0,1,{port >> 8},{port & 255})" if command == "PASV" else f"229 (|||{port}|)")
+            elif command == "RETR":
+                with data.socket.accept()[0] as out:
+                    found = console.files.get(rest)
+                    self.say("150 Here" if found is not None else "550 None")
+                    out.sendall(found or b"")
+                data.server_close()
+                if found is not None:
+                    self.say("226 Done")
+            elif command == "DELE":
+                self.say("250 Gone" if console.files.pop(rest, None) is not None else "550 None")
+            elif command == "SITE" and console.allowed:
+                if rest == "PHOTO":
+                    console.files["/Hdd1/Xtreme360/shot.tga"] = PHOTO
+                elif rest.startswith("OPEN "):
+                    console.opened.append(rest[5:])
+                self.say('200 {"version":"0.0.3"}' if rest == "STATUS" else "200 OK")
+            else:
+                self.say("502 No")
+
+
+class McpTest(unittest.TestCase):
+    def setUp(self):
+        self.console = Console()
+        threading.Thread(target=self.console.serve_forever, daemon=True).start()
+        self.password = "secret"
+
+    def tearDown(self):
+        self.console.shutdown()
+        self.console.server_close()
+
+    def ask(self, *messages, address=None):
+        env = {**os.environ, "XTREME360_ADDRESS": address or "ftp://127.0.0.1:%d/" % self.console.server_address[1],
+               "XTREME360_USER": "xtreme", "XTREME360_PASSWORD": self.password}
+        lines = "".join((one if isinstance(one, str) else json.dumps(one)) + "\n" for one in messages)
+        run = subprocess.run([sys.executable, str(SERVER)], input=lines.encode(), capture_output=True, env=env, timeout=40, check=True)
+        self.assertEqual(run.stderr, b"")
+        return [json.loads(line) for line in run.stdout.decode().splitlines()]
+
+    def call(self, name, **arguments):
+        result = self.ask({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})[0]["result"]
+        return result["content"][0], result.get("isError", False)
+
+    def test_protocol(self):
+        start = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}
+        replies = self.ask(start, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                           "nonsense", {"jsonrpc": "2.0", "id": 3, "method": "other"}, [])
+        self.assertEqual(replies[0]["result"]["protocolVersion"], "2024-11-05")
+        self.assertEqual(len(replies[1]["result"]["tools"]), 4)
+        self.assertEqual([one["error"]["code"] for one in replies[2:]], [-32700, -32601, -32600])
+
+    def test_games(self):
+        content, _ = self.call("list_games")
+        listed = json.loads(content["text"])
+        self.assertEqual([one["name"] for one in listed["games"]], ["Açaí Run", "uCity"])
+        self.assertEqual(listed["games"][0]["minutes_played"], 62)
+        content, _ = self.call("list_games", search="boy")
+        self.assertEqual(json.loads(content["text"])["total"], 1)
+
+    def test_open(self):
+        _, failed = self.call("open_game", path=GAMES[0]["path"])
+        self.assertFalse(failed)
+        for path in ("hdd:/Games/Other/default.xex", GAMES[2]["path"], None):
+            self.assertTrue(self.call("open_game", path=path)[1])
+        self.assertEqual(self.console.opened, [GAMES[0]["path"]])
+
+    def test_status_and_photo(self):
+        self.assertEqual(json.loads(self.call("console_status")[0]["text"]), {"version": "0.0.3"})
+        picture = base64.b64decode(self.call("screenshot")[0]["data"])
+        at = picture.index(b"IDAT")
+        size = struct.unpack(">I", picture[at - 4:at])[0]
+        self.assertEqual(zlib.decompress(picture[at + 4:at + 4 + size]), bytes([0, 3, 2, 1, 6, 5, 4]))
+        self.assertNotIn("/Hdd1/Xtreme360/shot.tga", self.console.files)
+
+    def test_problems(self):
+        self.console.allowed = False
+        content, failed = self.call("console_status")
+        self.assertTrue(failed and "Allow AI assistants" in content["text"])
+        self.password = "wrong"
+        content, failed = self.call("list_games")
+        self.assertTrue(failed and "password" in content["text"])
+        content = self.ask({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_games"}}, address="127.0.0.1:1")[0]
+        self.assertIn("didn't answer", content["result"]["content"][0]["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()
