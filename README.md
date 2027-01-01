@@ -38,10 +38,12 @@ It only needs Linux and Python 3.10 or later.
    sudo systemctl restart xtreme-mcp
    ```
 
-3. **In the assistant:** add its address. In Claude Code:
+3. **In the assistant:** add its address, in Claude Code, Codex or OpenCode:
 
    ```bash
    claude mcp add --scope user --transport http xtreme360 http://127.0.0.1:8370/mcp
+   codex mcp add xtreme360 --url http://127.0.0.1:8370/mcp
+   opencode mcp add xtreme360 --global --url http://127.0.0.1:8370/mcp
    ```
 
    Without the service, the assistant can start it by itself:
