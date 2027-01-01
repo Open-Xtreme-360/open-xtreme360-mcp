@@ -2,25 +2,45 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """An MCP server for Xtreme360: lets an AI assistant see an Xbox 360's games and open them, through the launcher's FTP.
 
-The console's address, user name and password come from XTREME360_ADDRESS, XTREME360_USER and XTREME360_PASSWORD.
+The assistant starts it and talks through its input and output. With --http it's a service instead, which assistants
+connect to at http://127.0.0.1:8370/mcp.
+
+The console's address, user name and password come from XTREME360_ADDRESS, XTREME360_USER and XTREME360_PASSWORD, or from
+a file, with --config.
 """
+import argparse
 import base64
 import ftplib
+import hmac
+import http.server
+import ipaddress
 import io
 import json
 import os
 import struct
 import sys
+import threading
 import time
+import urllib.parse
 import zlib
+from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 TIMEOUT = 15
 FOLDERS = ("/Hdd1/Xtreme360", "/OnBoardMU/Xtreme360")
 LIBRARY_BYTES_MAX = PHOTO_BYTES_MAX = 8 * 1024 * 1024
 PHOTO_SECONDS = COVERS_SECONDS = 15
 GAMES_MAX = 200
+MESSAGE_BYTES_MAX = 1024 * 1024
+SETTINGS = {
+    "address": os.environ.get("XTREME360_ADDRESS", ""),
+    "user": os.environ.get("XTREME360_USER", "xtreme"),
+    "password": os.environ.get("XTREME360_PASSWORD", ""),
+    "listen": "127.0.0.1",
+    "port": "8370",
+    "token": "",
+}
 
 TOOLS = [
     {
@@ -66,9 +86,9 @@ class Console:
     """One connection to the launcher."""
 
     def __init__(self):
-        address = os.environ.get("XTREME360_ADDRESS", "")
+        address = SETTINGS["address"]
         if not address:
-            raise Problem("Set XTREME360_ADDRESS, XTREME360_USER and XTREME360_PASSWORD, as shown in Settings, Network and FTP, on the console.")
+            raise Problem("Set the console's address and password, as shown in Settings, Network and FTP, on it: in /etc/xtreme360/mcp.conf, for the service, or in XTREME360_ADDRESS and XTREME360_PASSWORD.")
         host, _, port = address.removeprefix("ftp://").rstrip("/").partition(":")
         self.ftp = ftplib.FTP(timeout=TIMEOUT, encoding="utf-8")
         try:
@@ -76,7 +96,7 @@ class Console:
         except (OSError, EOFError, ftplib.Error):
             raise Problem("The console didn't answer. It may be off or in a game, or FTP is off in Settings, Network and FTP.") from None
         try:
-            self.ftp.login(os.environ.get("XTREME360_USER", "xtreme"), os.environ.get("XTREME360_PASSWORD", ""))
+            self.ftp.login(SETTINGS["user"], SETTINGS["password"])
         except ftplib.error_perm:
             self.ftp.close()
             raise Problem("The console refused the user name or the password.") from None
@@ -252,16 +272,123 @@ def answer(message):
     return reply
 
 
+def read_config(path, known):
+    """The settings in a file with a "name = value" in each line."""
+    found = {}
+    try:
+        lines = Path(path).read_text("utf-8-sig").splitlines()
+    except (OSError, ValueError) as error:
+        sys.exit(f"{path} can't be read: {error}")
+    for number, line in enumerate(lines, 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name, _, value = (part.strip() for part in line.partition("="))
+        if name not in known:
+            print(f"{path}, line {number}: there's no setting called {name}", file=sys.stderr, flush=True)
+            continue
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        found[name] = value
+    return found
+
+
+def reply_to(data):
+    """What to reply to one message as it came, or None."""
+    try:
+        return answer(json.loads(data))
+    except ValueError:
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    """MCP's Streamable HTTP: each message is a POST, and its reply comes in the answer."""
+
+    protocol_version = "HTTP/1.1"
+    timeout = 60
+    one_at_a_time = threading.Lock()  # as the console is only one
+
+    def reply(self, status, body=b"", **headers):
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.send_header("Content-Length", str(len(body)))
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            self.close_connection = True  # the assistant didn't wait for the console
+
+    def refused(self):
+        """Why it isn't for whoever asks, or None."""
+        # A page open in this computer's browser may send things here too, and it always says where it's from.
+        origin = self.headers.get("Origin")
+        if origin and urllib.parse.urlsplit(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
+            return 403
+        given = self.headers.get("Authorization", "").encode("utf-8", "replace")
+        if SETTINGS["token"] and not hmac.compare_digest(given, b"Bearer " + SETTINGS["token"].encode()):
+            return 401
+        return None if self.path.partition("?")[0].rstrip("/") == "/mcp" else 404
+
+    def do_POST(self):
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or int(length) > MESSAGE_BYTES_MAX:
+            self.close_connection = True
+            return self.reply(413 if length.isdecimal() else 411)
+        data = self.rfile.read(int(length))
+        if status := self.refused():
+            return self.reply(status, **({"WWW_Authenticate": "Bearer"} if status == 401 else {}))
+        with self.one_at_a_time:
+            reply = reply_to(data)
+        if reply is None:
+            return self.reply(202)
+        self.reply(200, json.dumps(reply, ensure_ascii=False).encode(), Content_Type="application/json")
+
+    def do_GET(self):
+        # It never has anything to say first.
+        self.reply(self.refused() or 405, Allow="POST")
+
+    def log_message(self, *_):
+        pass
+
+
+def serve():
+    listen, port = SETTINGS["listen"], SETTINGS["port"]
+    try:
+        alone = ipaddress.ip_address(listen).is_loopback
+    except ValueError:
+        sys.exit("listen is an address, such as 127.0.0.1")
+    if not alone and not SETTINGS["token"]:
+        sys.exit("with others on the network able to connect, it needs a token")
+    if not port.isdecimal() or not 0 <= int(port) < 65536:
+        sys.exit("the port is a number")
+    try:
+        server = http.server.ThreadingHTTPServer((listen, int(port)), Handler)
+    except OSError as error:
+        sys.exit(f"{listen}:{port} can't be used, perhaps it's already running: {error.strerror}")
+    print(f"For assistants / Para os assistentes: http://{listen}:{server.server_address[1]}/mcp", flush=True)
+    if not SETTINGS["address"]:
+        print("The console's address isn't set yet / Falta o endereço do console", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Lets an AI assistant see an Xbox 360's games and open them, through Xtreme360.")
+    parser.add_argument("--http", action="store_true", help="be a service that assistants connect to, and not one that they start")
+    parser.add_argument("--config", help="a file with the settings, as the Linux service has")
+    options = parser.parse_args()
+    if options.config:
+        SETTINGS.update({name: value for name, value in read_config(options.config, SETTINGS).items() if value})
+    if options.http:
+        return serve()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
         if not line.strip():
             continue
-        try:
-            reply = answer(json.loads(line))
-        except ValueError:
-            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+        reply = reply_to(line)
         if reply:
             print(json.dumps(reply, ensure_ascii=False), flush=True)
 

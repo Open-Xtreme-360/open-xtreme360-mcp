@@ -20,3 +20,8 @@ jobs:
         with:
           python-version: '3.10'
       - run: python tests/test_mcp.py
+      - if: runner.os == 'Linux'
+        run: |
+          sudo ./install.sh
+          curl -fsS --retry 5 --retry-connrefused localhost:8370/mcp -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+          sudo ./install.sh --remove

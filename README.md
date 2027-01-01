@@ -7,7 +7,7 @@ shows what's on the TV.
 
 ![Settings, Network and FTP, with AI assistants allowed](docs/allow.png)
 
-One file, and nothing to install but Python 3.10 or later.
+It only needs Linux and Python 3.10 or later.
 
 ## What you can ask
 
@@ -23,30 +23,48 @@ One file, and nothing to install but Python 3.10 or later.
 
 1. **On the console:** in **Settings > Network and FTP**, turn on **FTP**, then **AI assistants (MCP)**. The address and the
    password show there.
-2. **On the computer:** download [`xtreme360_mcp.py`](https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360-mcp/main/xtreme360_mcp.py).
-3. **In the assistant:** add it, with what the console shows.
-
-   Claude Code:
+2. **On the computer**, with Linux, install it as a service:
 
    ```bash
-   claude mcp add xtreme360 -e XTREME360_ADDRESS=192.168.0.10 -e XTREME360_PASSWORD=12345678 -- python3 /path/to/xtreme360_mcp.py
+   git clone https://github.com/Open-Xtreme-360/open-xtreme360-mcp
+   cd open-xtreme360-mcp
+   sudo ./install.sh
    ```
 
-   Claude Desktop and others, in their configuration file:
+   Write the console's address and password in the file, and restart it:
 
-   ```json
-   {
-     "mcpServers": {
-       "xtreme360": {
-         "command": "python3",
-         "args": ["/path/to/xtreme360_mcp.py"],
-         "env": { "XTREME360_ADDRESS": "192.168.0.10", "XTREME360_PASSWORD": "12345678" }
-       }
-     }
-   }
+   ```bash
+   sudo nano /etc/xtreme360/mcp.conf
+   sudo systemctl restart xtreme-mcp
    ```
+
+3. **In the assistant:** add its address. In Claude Code:
+
+   ```bash
+   claude mcp add --scope user --transport http xtreme360 http://127.0.0.1:8370/mcp
+   ```
+
+   Without the service, the assistant can start it by itself:
+   `claude mcp add xtreme360 -e XTREME360_ADDRESS=192.168.0.10 -e XTREME360_PASSWORD=12345678 -- python3 /path/to/xtreme360_mcp.py`
 
 Then ask: "What games do I have on the Xbox?"
+
+## The service
+
+| | |
+|---|---|
+| How it's doing | `systemctl status xtreme-mcp` |
+| What it says | `journalctl -fu xtreme-mcp` |
+| Newer version | `git pull`, then `sudo ./install.sh` |
+| Take it out | `sudo ./install.sh --remove` |
+
+It's only for this computer, so the firewall needs nothing. For another one at home, in `mcp.conf`: `listen = 0.0.0.0` and a `token`, which
+you make with `openssl rand -hex 24`. Then open the port to your network:
+
+```bash
+sudo ufw allow from 192.168.0.0/24 to any port 8370 proto tcp comment 'Xtreme360 MCP'
+claude mcp add --transport http xtreme360 http://192.168.0.5:8370/mcp --header "Authorization: Bearer the-token"
+```
 
 ## Good to know
 

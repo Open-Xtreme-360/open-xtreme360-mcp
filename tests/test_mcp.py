@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Talks to the server as an assistant does, with a small FTP server in the console's place."""
 import base64
+import http.client
 import json
 import os
 import socketserver
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
+import urllib.parse
 import zlib
 from pathlib import Path
 
@@ -104,6 +107,46 @@ class McpTest(unittest.TestCase):
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2024-11-05")
         self.assertEqual(len(replies[1]["result"]["tools"]), 5)
         self.assertEqual([one["error"]["code"] for one in replies[2:]], [-32700, -32601, -32600])
+
+    def service(self, *lines):
+        """As the Linux service runs it. Gives its address, and what ends it."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        config = Path(folder.name) / "mcp.conf"
+        config.write_text("\n".join(("# the console", "address = 127.0.0.1:%d" % self.console.server_address[1], "password = secret", "port = 0", *lines)), "utf-8")
+        run = subprocess.Popen([sys.executable, str(SERVER), "--http", "--config", str(config)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.addCleanup(lambda: (run.kill(), run.communicate()))
+        return run
+
+    def test_service(self):
+        run = self.service("token = abc")
+        host = urllib.parse.urlsplit(run.stdout.readline().decode().split()[-1]).netloc
+
+        def post(message, path="/mcp", method="POST", **headers):
+            connection = http.client.HTTPConnection(host, timeout=20)
+            body = message if isinstance(message, bytes) else json.dumps(message).encode()
+            connection.request(method, path, body, {"Authorization": "Bearer abc", "Content-Type": "application/json", **headers})
+            answer = connection.getresponse()
+            data = answer.read()
+            connection.close()
+            return answer.status, json.loads(data) if data else None
+
+        listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        self.assertEqual(len(post(listing)[1]["result"]["tools"]), 5)
+        status, reply = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_games", "arguments": {}}})
+        self.assertIn("Açaí Run", reply["result"]["content"][0]["text"])
+        self.assertEqual(post({"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, None))
+        self.assertEqual(post(b"nonsense")[1]["error"]["code"], -32700)
+        self.assertEqual(post(listing, Authorization="Bearer abd")[0], 401)
+        self.assertEqual(post(listing, Origin="https://example.com")[0], 403)
+        self.assertEqual(post(listing, Origin="http://localhost:3000")[0], 200)
+        self.assertEqual((post(listing, path="/other")[0], post(b"", method="GET")[0]), (404, 405))
+
+    def test_service_needs_a_token_for_others(self):
+        run = self.service("listen = 0.0.0.0")
+        self.assertIn(b"token", run.communicate(timeout=20)[1])
+        self.assertNotEqual(run.returncode, 0)
 
     def test_games(self):
         content, _ = self.call("list_games")
