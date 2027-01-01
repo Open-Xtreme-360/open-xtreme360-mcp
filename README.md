@@ -2,8 +2,8 @@
 
 [Português](README.pt-BR.md) · [Xtreme360](https://github.com/Open-Xtreme-360/open-xtreme360) · [Website](https://open-xtreme-360.github.io/open-xtreme360/assistants/)
 
-Talk to your Xbox 360 through an AI assistant, such as Claude. It sees your games, opens one, tells the temperatures and
-shows what's on the TV.
+Talk to your Xbox 360 through an AI assistant, such as Claude. It sees your games and opens one, follows the downloads,
+finds out what went wrong, and shows what's on the TV.
 
 ![Settings, Network and FTP, with AI assistants allowed](docs/allow.png)
 
@@ -17,7 +17,22 @@ It only needs Linux and Python 3.10 or later.
 | "Is the console hot?" | `console_status` |
 | "What's on the screen?" | `screenshot` |
 | "Open uCity" | `open_game` |
+| "How much of the download is done?" | `downloads` |
+| "Why did it close?" | `recent_events` |
+| "What's on the hard drive?", "Read that log" | `list_folder`, `read_text` |
 | "Use this address for covers" | `add_covers_address` |
+| "Open the launcher again" | `restart_or_turn_off` |
+| **From Xtreme360 0.0.6 on** |  |
+| "Download uCity from my server", "Pause it" | `find_on_server`, `manage_download` |
+| "Add this game server", "Take out those covers" | `manage_address` |
+| "Show the games as a list", "Change the language" | `settings`, `change_setting` |
+| "Make me a theme like an old terminal" | `use_theme`, `remove_theme` |
+| "Turn the notepad on", "Update the plug-ins" | `manage_plugin` |
+| "Mark uCity as a favorite" | `set_favorite` |
+| "Restart the console", "Turn it off" | `restart_or_turn_off` |
+| Anything else the controller does | `press_buttons` |
+
+Two requests come ready: `recommend_games`, from what you have and play, and `find_problem`. In Claude Code, type `/` and the name.
 
 ## Setting it up
 
@@ -72,7 +87,8 @@ claude mcp add --transport http xtreme360 http://192.168.0.5:8370/mcp --header "
 
 - It works while the launcher is open, not during a game.
 - The assistant gets your list of games, and the picture you ask for, with whatever is on the screen.
-- It can't delete or copy anything. What it changes is the game that's open and the covers' addresses.
+- It can't read the launcher's files with your passwords, nor turn off FTP. With the buttons it reaches all the screens, also to delete:
+  let your assistant ask you before it uses `press_buttons`.
 - The password isn't encrypted: use it at home, and don't open FTP to the internet.
 
 | It says | What to do |

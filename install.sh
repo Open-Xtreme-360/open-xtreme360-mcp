@@ -25,7 +25,14 @@ OWNER=${SUDO_USER:-root}
 install -d "$FILES" /etc/xtreme360
 install -m 644 "$PROGRAM" "$FILES/"
 # It has the console's password, so it's nobody else's to read. One that's there stays.
-[ -f "$CONFIG" ] || install -m 600 -o "$OWNER" linux/mcp.conf "$CONFIG"
+if [ ! -f "$CONFIG" ]; then
+	# Its commands come with this home's own addresses, to be copied as they are.
+	DEVICE=$(ip -4 route show default 2>/dev/null | sed -n '1s/.* dev \([^ ]*\).*/\1/p') || true
+	ROUTE=$(ip -4 route show dev "${DEVICE:-none}" scope link 2>/dev/null | grep -m 1 '/.* src ') || true
+	NETWORK=${ROUTE%% *} ADDRESS=$(sed -n 's/.* src \([0-9.]*\).*/\1/p' <<< "$ROUTE")
+	install -m 600 -o "$OWNER" /dev/null "$CONFIG"
+	sed "s#@NETWORK@#${NETWORK:-192.168.0.0/24}#; s#@ADDRESS@#${ADDRESS:-192.168.0.10}#g" linux/mcp.conf > "$CONFIG"
+fi
 sed "s/@USER@/$OWNER/" linux/$SERVICE.service > "$UNIT"
 systemctl daemon-reload
 systemctl enable "$SERVICE"
