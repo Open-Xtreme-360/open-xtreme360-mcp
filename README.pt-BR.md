@@ -2,8 +2,8 @@
 
 [English](README.md) · [Xtreme360](https://github.com/Open-Xtreme-360/open-xtreme360) · [Site](https://open-xtreme-360.github.io/open-xtreme360/assistants/)
 
-Converse com o seu Xbox 360 por um assistente de IA, como o Claude. Ele vê seus jogos, abre um deles, diz as temperaturas e
-mostra o que está na TV.
+Converse com o seu Xbox 360 por um assistente de IA, como o Claude. Ele vê seus jogos e abre um deles, acompanha os
+downloads, descobre o que deu errado e mostra o que está na TV.
 
 ![Ajustes, Rede e FTP, com os assistentes de IA permitidos](docs/allow.pt-BR.png)
 
@@ -17,7 +17,22 @@ Só precisa de Linux e do Python 3.10 ou mais novo.
 | "O console está quente?" | `console_status` |
 | "O que está na tela?" | `screenshot` |
 | "Abre o uCity" | `open_game` |
+| "Quanto falta do download?" | `downloads` |
+| "Por que ele fechou?" | `recent_events` |
+| "O que tem no HD?", "Lê aquele log" | `list_folder`, `read_text` |
 | "Use este endereço para as capas" | `add_covers_address` |
+| "Reabre o launcher" | `restart_or_turn_off` |
+| **A partir do Xtreme360 0.0.6** |  |
+| "Baixa o uCity do meu servidor", "Pausa" | `find_on_server`, `manage_download` |
+| "Adiciona este servidor de jogos", "Tira aquelas capas" | `manage_address` |
+| "Mostra os jogos em lista", "Troca o idioma" | `settings`, `change_setting` |
+| "Faz um tema de terminal antigo" | `use_theme`, `remove_theme` |
+| "Liga o bloco de notas", "Atualiza os plug-ins" | `manage_plugin` |
+| "Marca o uCity como favorito" | `set_favorite` |
+| "Reinicia o console", "Desliga" | `restart_or_turn_off` |
+| O resto que o controle faz | `press_buttons` |
+
+Dois pedidos já vêm prontos: `recommend_games`, pelo que você tem e joga, e `find_problem`. No Claude Code, digite `/` e o nome.
 
 ## Como configurar
 
@@ -72,7 +87,8 @@ claude mcp add --transport http xtreme360 http://192.168.0.5:8370/mcp --header "
 
 - Funciona com o launcher aberto, não durante um jogo.
 - O assistente recebe a sua lista de jogos e a foto que você pedir, com tudo o que estiver na tela.
-- Ele não apaga nem copia nada. O que ele muda é o jogo aberto e os endereços das capas.
+- Ele não lê os arquivos do launcher com as suas senhas, nem desliga o FTP. Com os botões ele alcança todas as telas, também para
+  apagar: deixe o assistente pedir sua permissão antes de usar o `press_buttons`.
 - A senha não é cifrada: use em casa, e não abra o FTP para a internet.
 
 | Ele diz | O que fazer |
